@@ -1,0 +1,250 @@
+{
+  "version": "2026-11-25.1",
+  "serverOnly": true,
+  "scoring": "exact-set",
+  "negativeMarking": false,
+  "phases": {
+    "company": {
+      "weight": 30,
+      "rawMaximum": 10
+    },
+    "field": {
+      "weight": 70,
+      "rawMaximum": 16
+    }
+  },
+  "answers": [
+    {
+      "questionId": "q01",
+      "phase": "company",
+      "correct": [
+        "b"
+      ],
+      "rawPoints": 1
+    },
+    {
+      "questionId": "q02",
+      "phase": "company",
+      "correct": [
+        "c"
+      ],
+      "rawPoints": 1
+    },
+    {
+      "questionId": "q03",
+      "phase": "company",
+      "correct": [
+        "a"
+      ],
+      "rawPoints": 1
+    },
+    {
+      "questionId": "q04",
+      "phase": "company",
+      "correct": [
+        "d"
+      ],
+      "rawPoints": 1
+    },
+    {
+      "questionId": "q05",
+      "phase": "company",
+      "correct": [
+        "b"
+      ],
+      "rawPoints": 1
+    },
+    {
+      "questionId": "q06",
+      "phase": "company",
+      "correct": [
+        "a"
+      ],
+      "rawPoints": 1
+    },
+    {
+      "questionId": "q07",
+      "phase": "company",
+      "correct": [
+        "c"
+      ],
+      "rawPoints": 1
+    },
+    {
+      "questionId": "q08",
+      "phase": "company",
+      "correct": [
+        "a",
+        "b"
+      ],
+      "rawPoints": 1
+    },
+    {
+      "questionId": "q09",
+      "phase": "company",
+      "correct": [
+        "d"
+      ],
+      "rawPoints": 1
+    },
+    {
+      "questionId": "q10",
+      "phase": "company",
+      "correct": [
+        "c"
+      ],
+      "rawPoints": 1
+    },
+    {
+      "questionId": "q29",
+      "phase": "field",
+      "correct": [
+        "c"
+      ],
+      "rawPoints": 1
+    },
+    {
+      "questionId": "q30",
+      "phase": "field",
+      "correct": [
+        "a"
+      ],
+      "rawPoints": 1
+    },
+    {
+      "questionId": "q31",
+      "phase": "field",
+      "correct": [
+        "a",
+        "c"
+      ],
+      "rawPoints": 1
+    },
+    {
+      "questionId": "q32",
+      "phase": "field",
+      "correct": [
+        "b"
+      ],
+      "rawPoints": 1
+    },
+    {
+      "questionId": "q33",
+      "phase": "field",
+      "correct": [
+        "c"
+      ],
+      "rawPoints": 1
+    },
+    {
+      "questionId": "q34",
+      "phase": "field",
+      "correct": [
+        "b",
+        "d"
+      ],
+      "rawPoints": 1
+    },
+    {
+      "questionId": "q35",
+      "phase": "field",
+      "correct": [
+        "a"
+      ],
+      "rawPoints": 1
+    },
+    {
+      "questionId": "q36",
+      "phase": "field",
+      "correct": [
+        "d"
+      ],
+      "rawPoints": 1
+    },
+    {
+      "questionId": "q37",
+      "phase": "field",
+      "correct": [
+        "a",
+        "c"
+      ],
+      "rawPoints": 1
+    },
+    {
+      "questionId": "q38",
+      "phase": "field",
+      "correct": [
+        "c"
+      ],
+      "rawPoints": 1
+    },
+    {
+      "questionId": "q39",
+      "phase": "field",
+      "correct": [
+        "b"
+      ],
+      "rawPoints": 1
+    },
+    {
+      "questionId": "q40",
+      "phase": "field",
+      "correct": [
+        "a",
+        "d"
+      ],
+      "rawPoints": 1
+    },
+    {
+      "questionId": "q41",
+      "phase": "field",
+      "correct": [
+        "a"
+      ],
+      "rawPoints": 1
+    },
+    {
+      "questionId": "q42",
+      "phase": "field",
+      "correct": [
+        "d"
+      ],
+      "rawPoints": 1
+    },
+    {
+      "questionId": "q43",
+      "phase": "field",
+      "correct": [
+        "b",
+        "c"
+      ],
+      "rawPoints": 1
+    },
+    {
+      "questionId": "q44",
+      "phase": "field",
+      "correct": [
+        "b"
+      ],
+      "rawPoints": 1
+    }
+  ],
+  "bands": [
+    {
+      "minimum": 80,
+      "label": "مرشح للمقابلة",
+      "action": "human-interview"
+    },
+    {
+      "minimum": 65,
+      "label": "مراجعة وتدريب",
+      "action": "human-review"
+    },
+    {
+      "minimum": 0,
+      "label": "يحتاج تدريبًا قبل التقييم التالي",
+      "action": "human-training-review"
+    }
+  ],
+  "reviewPolicy": "الدرجات تساعد في المراجعة البشرية ولا تنتج قرار توظيف أو رفض آليًا."
+}

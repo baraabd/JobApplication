@@ -1,0 +1,115 @@
+# Elvorance Field Team · فريق الفورانس الميداني
+
+An Arabic, RTL recruitment application for **الفورانس** in Aleppo, Syria. The main page provides the five-stage, 60-question application form. Submitted applications are available to explicitly authorized reviewers at `/admin`. The existing manual recruiter workspace remains available at `/workspace`.
+
+**نطاق النسخة:** الموقع خاص بمالكه حاليًا. يحفظ نموذج التقديم طلب الحساب المسجّل، وتعرض صفحة «طلبات التقديم» الطلبات المرسلة للمراجعين المصرّح لهم صراحةً على الخادم. إتاحة الموقع لحساب آخر لا تمنحه صلاحية الإدارة. تبقى الملفات اليدوية في مساحة التوظيف منفصلة. يرتبط الإشعار البريدي بزر إرسال الطلب بعد حفظه، ويحتاج إعداد خدمة الإرسال قبل أن يعمل فعليًا.
+
+## GitHub source repository
+
+This repository contains the complete source snapshot of the Elvorance recruitment Site, including the phone-first application form, protected admin inbox, database migrations, automated tests, bundled fonts and the introductory film.
+
+- Source Site commit: `ffba344652e8908193d3052c917f26abfe9a703d`.
+- Existing production Site: https://elvorance-field-team.bara-abdullatif.chatgpt.site
+- GitHub repository: https://github.com/baraabd/JobApplication
+- Setup and deployment boundaries: [GitHub setup notes](docs/github-setup.md).
+
+The repository contains no applicant database, runtime service credentials or live administrator allowlist. The admin email fixture uses a reserved test address. The existing destination LICENSE and bundled third-party notices are retained.
+
+This GitHub repository is public. The server-side assessment answer key is included because it is required to build and test this version; it is readable in the repository even though it is excluded from the deployed applicant browser bundle.
+
+## Routes and behavior
+
+| Route | Purpose |
+| --- | --- |
+| `/` and `/apply` | Introduction, film, service catalog, Aleppo sectors, five-stage questionnaire, review and submission. |
+| `/admin` | Protected inbox of submitted applications, with search, filters and full answer/score details. |
+| `/workspace` | Preserved manual candidate dashboard, comparison, notes, interview planning and CSV export. |
+
+### Applicant form
+
+The stages contain 10 company/product questions, 18 profile questions, 16 field scenarios, 10 availability questions and six start/pay questions. All questionnaire answers use choices; availability uses selectable days and time slots. The signed-in account supplies the applicant name. Separate contact fields require a phone number and make email optional; a new application never copies the sign-in email into its contact email.
+
+- The five-minute narrated film introduces field work. The service catalog explains proposed packages and their scope without guaranteed search rankings or unsupported Google promises.
+- Eighteen operational Aleppo sectors support one primary sector and up to two distinct alternatives. Annex areas require operational approval; these groupings are not official geographic boundaries.
+- Company knowledge has a six-minute timer; field scenarios have a sixteen-minute timer. Other stages are untimed. Approximately 45 minutes is the overall planning estimate, including film and review.
+- Consented drafts, answers, selected sectors, versions and stage timestamps persist in Cloudflare D1. Reload resumes saved progress. Timers use server deadlines and do not restart with a refresh or another tab.
+- Completed or expired scored stages lock their answers. Profile, schedule and final-stage answers remain editable until submission. The server rejects invalid choices and stale writes.
+- The schedule displays weekly availability. Removing a day removes its time slots. Changing to a different salary category clears the prior salary answer so its monetary meaning cannot change silently.
+- The server scores company knowledge at 30% and field scenarios at 70%, with exact-set matching for multiple selections. Age, education, pay expectations and availability do not affect the score. Age disclosure includes “أفضل عدم الإجابة”.
+- Submission requires an explicit confirmation choice and returns a saved receipt. A retry returns the same receipt. Results support human review and do not automatically hire or reject anyone.
+
+Applicant records are separate from manual candidate records. Submitting makes the application available in the authorized admin inbox; it does not duplicate the record into the manual workspace.
+
+### Submitted application review
+
+Authorized reviewers see the **طلبات التقديم** link in the applicant header and a link to the submitted application on its receipt page. The manual workspace also links to **طلبات النموذج**. `/admin` lists submitted applications and supports search by name, phone, optional email or receipt, plus sector and minimum-score filters. The primary contact is the phone, with a manual `tel:` call link. Opening an application shows its saved score, selected choices, weekly availability, salary expectation and start preference. Question-level scoring feedback is returned only by the protected admin detail endpoint. Drafts are not included. The application review is read-only and does not make hiring decisions. A separate email-status panel reports configuration and queued notifications; authorized reviewers can explicitly retry pending email notifications.
+
+Set the secret runtime variable `RECRUITMENT_ADMIN_USER_IDS` to a comma-separated list of exact, stable **Site-scoped authenticated user IDs**. Native account IDs and email addresses are not substitutes. This server allowlist is separate from Site audience permissions. Production fails closed when it is absent; no first-user bootstrap or email heuristic grants administration. Local development permits only the explicit `local-reviewer` identity as its fallback. Deploy a new version after changing runtime configuration. Do not commit user IDs, credentials or secret values to the repository.
+
+### Phone contact
+
+The contact panel appears before the questionnaire and can be edited again during final draft review. A country selector shows its flag and calling code; international pasted numbers select their country automatically. Cloudflare edge country metadata supplies a suggested country when available, with Syria (+963) as the fallback; candidates can change it. Both browser and server normalize valid phone numbers to E.164, including Arabic digits. Phone numbers are format-checked, not ownership-verified. No SMS or OTP is sent. Historical submitted applications are retained with an explicit missing-phone label. See [contact behavior and verification](docs/phone-contact.md).
+
+### Administrator submission email
+
+A newly submitted application creates one durable notification event in the same D1 transaction as its receipt. The server attempts delivery after saving the application. Provider failure does not undo a saved submission. Repeated submissions reuse the existing event. Older submitted applications are not backfilled.
+
+Delivery uses the Resend HTTP API and requires runtime configuration. The admin panel shows when setup is incomplete; missing configuration never means an email was sent. See [email setup and operational behavior](docs/submission-email.md).
+
+### Preserved recruiter workspace
+
+Recruiters can add, edit and delete their own candidates, record answers to the original 15 interview questions, and manually rate five competencies. Search, filters, comparison, shortlists, notes, internal interviews, ICS downloads and CSV export remain available. Real records are separate from clearly marked demonstration data. These actions send no message or invitation.
+
+Manual competency ratings and the new multiple-choice score are separate systems. The manual dashboard requires completed ratings and a documented reason for selection, and a reason for rejection. See the [manual assessment methodology](docs/assessment-methodology.md) and [backend documentation](docs/backend.md).
+
+## Architecture and access
+
+React/TypeScript, Vinext and a Cloudflare Worker serve the application. `.openai/hosting.json` declares the `DB` D1 binding. The [schema](db/schema.ts) and immutable `drizzle/` migrations define storage. Migration `0001_glamorous_khan.sql` adds the assessment table without replacing candidate records.
+
+Hosted identity comes from Sites/ChatGPT sign-in. API queries use the authenticated user's stable ID. Updates use optimistic `version` checks; mutations validate their origin, body size and allowed inputs. The server-only [assessment handler](lib/assessment-server.ts) owns deadlines, transitions, scoring and submission. Public question content contains no answer key.
+
+The current audience remains **owner-private**. The configured admin allowlist can review submitted applications across applicant identities. Public intake, a reviewer-membership management interface, CV uploads and candidate-facing outbound messages are not implemented. Administrator submission emails use the configured server-side delivery provider. Hosting access, applicant record ownership and admin review permission are separate controls.
+
+## Development
+
+Prerequisite: Node.js `>=22.13.0`. Follow the Sites installation, managed preview, build and publication workflow. Project scripts include:
+
+```sh
+npm run install:ci
+npm run dev
+npm run build
+npm run start
+npm run db:generate
+```
+
+`start` previews a built Worker; it does not publish. `db:generate` generates migrations; it does not apply them. Inspect the local database before applying pending migrations. Keep credentials and local database state out of source control.
+
+Verification commands:
+
+```sh
+node --test tests/assessment.test.mjs tests/admin-assessment.test.mjs tests/assessment-notifications.test.mjs tests/backend.test.mjs tests/phone.test.mjs
+node node_modules/typescript/bin/tsc --noEmit
+```
+
+Assessment tests exercise actual API handlers against SQLite through a small D1 adapter without contacting production. The older optional HTTP harness, `tests/backend.integration.mjs`, accepts only loopback targets. Its prior inability to reach the managed preview from the executor is not a passing HTTP integration result.
+
+## Verification record — 25 November 2026
+
+| Check | Result |
+| --- | --- |
+| Automated tests | Passed: 13/13; four assessment tests plus nine existing workspace tests. |
+| TypeScript | Passed. |
+| Official Sites build | Passed with applicant, workspace and assessment API routes. |
+| Client bundle separation | Checked 25 assets; no private answer-key records, key path or server grading function found. |
+| Local database | Confirmed empty before applying migrations 0000 and 0001 successfully. |
+| Desktop questionnaire | Traversed and answered all 60 questions through the five stages. |
+| Saved draft and timer | Reload retained answers and the existing server deadline. |
+| Scored-stage locking | Completed scored-stage answers remained locked. |
+| Schedule dependency | Removing an eight-hour day changed availability from 48 to 40 hours and removed its slots. |
+| Salary dependency | Switching full-time to part-time cleared the salary answer and displayed part-time options. |
+| Final browser submission | A synthetic local application submitted successfully with an ELV receipt and score 100; reload retained the same receipt and score. |
+| Mobile applicant layout | At a 390px viewport, content and client widths both measured 375px on home, schedule and success views, with no horizontal overflow. |
+
+The new browser checks used synthetic local data only; no production applicant records were created. Earlier manual-workspace checks, recorded on 24 November, covered candidate persistence, rating completeness, interviews, comparison, CSV, stale updates and the original mobile dashboard.
+
+The scoring framework is an operational proposal, not a scientifically validated predictor of performance. Deployment status is reported separately by the publishing workflow.
