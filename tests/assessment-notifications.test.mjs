@@ -47,6 +47,9 @@ const serverUrl = moduleUrl(compile(await source("../lib/server.ts"))
   .replace('from "cloudflare:workers"', `from "${envUrl}"`)
   .replace('from "../app/chatgpt-auth"', `from "${authUrl}"`)
   .replace('from "./domain"', `from "${oldDomainUrl}"`));
+const reviewerUrl = moduleUrl(compile(await source("../lib/reviewer-auth.ts"))
+  .replace('from "cloudflare:workers"', `from "${envUrl}"`)
+  .replace('from "./server"', `from "${serverUrl}"`));
 const domainUrl = moduleUrl(compile(await source("../lib/assessment-domain.ts"))
   .replace('import questionData from "./assessment-data/questions.json";', `const questionData = ${JSON.stringify(questions)};`));
 const domain = await import(domainUrl);
@@ -65,17 +68,10 @@ const assessmentUrl = moduleUrl(compile(await source("../lib/assessment-server.t
   .replace('from "./assessment-notifications"', `from "${notificationsUrl}"`)
   .replace('import answerKey from "./assessment-private/answer-key.json";', `const answerKey = ${JSON.stringify(key)};`));
 const assessment = await import(assessmentUrl);
-const adminUrl = moduleUrl(compile(await source("../lib/admin-assessment-server.ts"))
-  .replace('from "cloudflare:workers"', `from "${envUrl}"`)
-  .replace('from "./server"', `from "${serverUrl}"`)
-  .replace('from "./assessment-server"', `from "${assessmentUrl}"`)
-  .replace('from "./assessment-domain"', `from "${domainUrl}"`)
-  .replace('from "./phone"', `from "${phoneUrl}"`)
-  .replace('import answerKey from "./assessment-private/answer-key.json";', `const answerKey = ${JSON.stringify(key)};`));
 const adminNotifications = await import(moduleUrl(compile(await source("../lib/admin-notification-server.ts"))
   .replace('from "zod"', `from "${pathToFileURL(require.resolve("zod")).href}"`)
   .replace('from "./server"', `from "${serverUrl}"`)
-  .replace('from "./admin-assessment-server"', `from "${adminUrl}"`)
+  .replace('from "./reviewer-auth"', `from "${reviewerUrl}"`)
   .replace('from "./assessment-notifications"', `from "${notificationsUrl}"`)));
 
 const originalFetch = globalThis.fetch;

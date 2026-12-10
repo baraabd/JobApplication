@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { requireReviewer } from "./admin-assessment-server";
+import { requireReviewer } from "./reviewer-auth";
 import { body, endpoint, json } from "./server";
 import { notificationStatus, retryAssessmentNotifications } from "./assessment-notifications";
 

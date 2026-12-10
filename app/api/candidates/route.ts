@@ -1,9 +1,10 @@
-import { ApiError, actor, auditStatement, body, endpoint, getCandidate, hash, initializeStatement, insertCandidateStatement, json, storage } from "@/lib/server";
+import { requireReviewer } from "@/lib/reviewer-auth";
+import { ApiError, auditStatement, body, endpoint, getCandidate, hash, initializeStatement, insertCandidateStatement, json, storage } from "@/lib/server";
 import { createCandidateSchema } from "@/lib/validation";
 
 export async function POST(request: Request) {
   return endpoint(async () => {
-    const user = await actor(); const input = await body(request, createCandidateSchema);
+    const user = await requireReviewer(); const input = await body(request, createCandidateSchema);
     const key = request.headers.get("idempotency-key");
     if (key && !/^[a-zA-Z0-9_-]{8,128}$/.test(key)) throw new ApiError(422, "معرّف الطلب غير صالح.", "INVALID_IDEMPOTENCY_KEY");
     const requestHash = await hash(input); const db = storage();

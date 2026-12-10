@@ -2,13 +2,13 @@
 
 An Arabic, RTL recruitment application for **الفورانس** in Aleppo, Syria. The main page provides the five-stage, 60-question application form. Submitted applications are available to explicitly authorized reviewers at `/admin`. The existing manual recruiter workspace remains available at `/workspace`.
 
-**نطاق النسخة:** الموقع خاص بمالكه حاليًا. يحفظ نموذج التقديم طلب الحساب المسجّل، وتعرض صفحة «طلبات التقديم» الطلبات المرسلة للمراجعين المصرّح لهم صراحةً على الخادم. إتاحة الموقع لحساب آخر لا تمنحه صلاحية الإدارة. تبقى الملفات اليدوية في مساحة التوظيف منفصلة. يرتبط الإشعار البريدي بزر إرسال الطلب بعد حفظه، ويحتاج إعداد خدمة الإرسال قبل أن يعمل فعليًا.
+**نطاق النسخة الإنتاجية:** تتيح الصفحة العامة للمرشحين الاطلاع على الوظيفة والدليل، ثم تسجيل الدخول عبر ChatGPT لحفظ الطلب واستكماله وإرساله. رقم الهاتف مطلوب والبريد للتواصل اختياري. صفحة «طلبات التقديم» ومساحة التوظيف اليدوية متاحتان فقط للمراجعين المصرّح لهم على الخادم. إتاحة الموقع للجميع لا تمنح صلاحيات الإدارة. إشعارات البريد محفوظة في قائمة انتظار إلى حين إكمال إعداد خدمة الإرسال. راجع [تقرير جاهزية الإنتاج](docs/production-readiness.md).
 
 ## GitHub source repository
 
 This repository contains the complete source snapshot of the Elvorance recruitment Site, including the phone-first application form, protected admin inbox, database migrations, automated tests, bundled fonts and the introductory film.
 
-- Source Site commit: `ffba344652e8908193d3052c917f26abfe9a703d`.
+- Source Site commit: `48467d9fa9a4fe7154adddd922694a5bc816b928`.
 - Existing production Site: https://elvorance-field-team.bara-abdullatif.chatgpt.site
 - GitHub repository: https://github.com/baraabd/JobApplication
 - Setup and deployment boundaries: [GitHub setup notes](docs/github-setup.md).
@@ -23,7 +23,7 @@ This GitHub repository is public. The server-side assessment answer key is inclu
 | --- | --- |
 | `/` and `/apply` | Introduction, film, service catalog, Aleppo sectors, five-stage questionnaire, review and submission. |
 | `/admin` | Protected inbox of submitted applications, with search, filters and full answer/score details. |
-| `/workspace` | Preserved manual candidate dashboard, comparison, notes, interview planning and CSV export. |
+| `/workspace` | Reviewer-only manual candidate dashboard, comparison, notes, interview planning and CSV export. |
 
 ### Applicant form
 
@@ -68,7 +68,7 @@ React/TypeScript, Vinext and a Cloudflare Worker serve the application. `.openai
 
 Hosted identity comes from Sites/ChatGPT sign-in. API queries use the authenticated user's stable ID. Updates use optimistic `version` checks; mutations validate their origin, body size and allowed inputs. The server-only [assessment handler](lib/assessment-server.ts) owns deadlines, transitions, scoring and submission. Public question content contains no answer key.
 
-The current audience remains **owner-private**. The configured admin allowlist can review submitted applications across applicant identities. Public intake, a reviewer-membership management interface, CV uploads and candidate-facing outbound messages are not implemented. Administrator submission emails use the configured server-side delivery provider. Hosting access, applicant record ownership and admin review permission are separate controls.
+The public release allows anyone with the URL to view the introduction and guide. Saving or submitting an application requires a ChatGPT account; anonymous visitors get an explicit top-level sign-in link and return to their saved progress. The configured admin allowlist protects both submitted-application review and every manual recruiter endpoint. A reviewer-membership management interface, CV uploads, anonymous submission and candidate-facing outbound messages are not implemented. Administrator email requires the documented provider configuration. Hosting access, applicant record ownership and reviewer permissions remain separate controls.
 
 ## Development
 
@@ -87,11 +87,11 @@ npm run db:generate
 Verification commands:
 
 ```sh
-node --test tests/assessment.test.mjs tests/admin-assessment.test.mjs tests/assessment-notifications.test.mjs tests/backend.test.mjs tests/phone.test.mjs
+node --test tests/*.test.mjs
 node node_modules/typescript/bin/tsc --noEmit
 ```
 
-Assessment tests exercise actual API handlers against SQLite through a small D1 adapter without contacting production. The older optional HTTP harness, `tests/backend.integration.mjs`, accepts only loopback targets. Its prior inability to reach the managed preview from the executor is not a passing HTTP integration result.
+Assessment tests exercise actual API handlers against SQLite through a small D1 adapter without contacting production. The optional HTTP harness, `tests/backend.integration.mjs`, accepts only loopback targets and requires two explicitly configured synthetic reviewer IDs in the local preview. See its header for the task-specific environment variables. Its prior inability to reach the managed preview from the executor is not a passing HTTP integration result.
 
 ## Verification record — 25 November 2026
 

@@ -1,9 +1,10 @@
+import { requireReviewer } from "@/lib/reviewer-auth";
 import { demoCandidates } from "@/lib/demo";
-import { actor, auditStatement, body, endpoint, initializeStatement, insertCandidateStatement, json, storage, workspace } from "@/lib/server";
+import { auditStatement, body, endpoint, initializeStatement, insertCandidateStatement, json, storage, workspace } from "@/lib/server";
 import { demoSchema } from "@/lib/validation";
 export async function POST(request: Request) {
   return endpoint(async () => {
-    const user = await actor(); const input = await body(request, demoSchema); const now = new Date();
+    const user = await requireReviewer(); const input = await body(request, demoSchema); const now = new Date();
     const db = storage(); const statements = [initializeStatement(user.id, now.toISOString())];
     if (input.action === "reset") statements.push(db.prepare("DELETE FROM candidates WHERE owner_id = ? AND is_demo = 1").bind(user.id));
     for (const candidate of demoCandidates(user.id, now)) {

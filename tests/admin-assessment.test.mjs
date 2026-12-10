@@ -43,6 +43,9 @@ const serverUrl = moduleUrl(compile(await source("../lib/server.ts"))
   .replace('from "cloudflare:workers"', `from "${envUrl}"`)
   .replace('from "../app/chatgpt-auth"', `from "${authUrl}"`)
   .replace('from "./domain"', `from "${oldDomainUrl}"`));
+const reviewerUrl = moduleUrl(compile(await source("../lib/reviewer-auth.ts"))
+  .replace('from "cloudflare:workers"', `from "${envUrl}"`)
+  .replace('from "./server"', `from "${serverUrl}"`));
 const domainUrl = moduleUrl(compile(await source("../lib/assessment-domain.ts"))
   .replace('import questionData from "./assessment-data/questions.json";', `const questionData = ${JSON.stringify(questions)};`));
 const domain = await import(domainUrl);
@@ -63,6 +66,7 @@ const applicantHandlers = await import(assessmentUrl);
 const adminHandlers = await import(moduleUrl(compile(await source("../lib/admin-assessment-server.ts"))
   .replace('from "cloudflare:workers"', `from "${envUrl}"`)
   .replace('from "./server"', `from "${serverUrl}"`)
+  .replace('from "./reviewer-auth"', `from "${reviewerUrl}"`)
   .replace('from "./assessment-server"', `from "${assessmentUrl}"`)
   .replace('from "./assessment-domain"', `from "${domainUrl}"`)
   .replace('from "./phone"', `from "${phoneUrl}"`)

@@ -10,7 +10,7 @@
 git clone https://github.com/baraabd/JobApplication.git
 cd JobApplication
 npm run install:ci
-node --test tests/assessment.test.mjs tests/admin-assessment.test.mjs tests/assessment-notifications.test.mjs tests/backend.test.mjs tests/phone.test.mjs
+node --test tests/*.test.mjs
 node node_modules/typescript/bin/tsc --noEmit
 npm run build
 ```
@@ -35,7 +35,11 @@ npm run build
 
 توضح [وثائق الخادم](backend.md) حدود الهوية والصلاحيات والتخزين، وتوضح [وثائق إشعارات الإدارة](submission-email.md) متطلبات التفعيل وإعادة المحاولة. لا يعني نجاح بناء المشروع أن البريد قد أُرسل أو أن بيئة إنتاج جديدة جاهزة.
 
-## نطاق هذا النقل
+## الإصدار العام — 10 ديسمبر 2026
+
+نُشرت إصلاحات الجاهزية للإنتاج وفتحت الصفحة للجمهور. التقديم يتطلب حساب ChatGPT، والإدارة وأدوات التوظيف محمية بقائمة المراجعين على الخادم. مرجع مصدر إصدار Sites: `48467d9fa9a4fe7154adddd922694a5bc816b928`. اجتازت النسخة 36 اختباراً وTypeScript وبناء الإنتاج، ولم يعد فحص مكتبات الإنتاج يعرض تنبيهات معروفة. راجع [تقرير جاهزية الإنتاج](production-readiness.md).
+
+## نطاق النقل الأصلي
 
 نُقلت ملفات المصدر من الإصدار المنشور بتاريخ 25 نوفمبر 2026، بالمرجع `ffba344652e8908193d3052c917f26abfe9a703d`. بقي ملف ترخيص المستودع الأصلي وتاريخه محفوظين. التغييرات الخاصة بنسخة GitHub توثيق الإعداد واستبدال عنوان الإدارة الحقيقي في اختبار البريد بعنوان `admin@example.test`.
 

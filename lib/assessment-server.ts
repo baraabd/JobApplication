@@ -23,12 +23,12 @@ export type AssessmentRow = {
 type AssessmentUser = { id: string; name: string; email: string };
 const optionId = z.string().min(1).max(40);
 const optionArray = z.array(optionId).max(12);
-const answersSchema = z.record(z.union([optionArray, z.record(optionArray)])).refine(value => Object.keys(value).length <= 60, "توجد إجابات أكثر من المسموح.");
+const answersSchema = z.record(z.string(), z.union([optionArray, z.record(z.string(), optionArray)])).refine(value => Object.keys(value).length <= 60, "توجد إجابات أكثر من المسموح.");
 const versionSchema = z.number().int().min(1);
 const regionSchema = z.string().regex(/^s(?:0[1-9]|1[0-8])$/, "اختر قطاعًا من قطاعات حلب المعروضة.");
 const alternativeSchema = z.array(regionSchema).max(2, "يمكن اختيار منطقتين بديلتين كحد أقصى.");
-const phoneSchema = z.string({ required_error: "أدخل رقم هاتف للتواصل معك." }).trim().min(1, "أدخل رقم هاتف للتواصل معك.").max(80, "رقم الهاتف طويل جدًا.");
-const phoneCountrySchema = z.string({ required_error: "اختر دولة رقم الهاتف." }).length(2, "اختر دولة رقم الهاتف.");
+const phoneSchema = z.string({ error: issue => issue.input === undefined ? "أدخل رقم هاتف للتواصل معك." : undefined }).trim().min(1, "أدخل رقم هاتف للتواصل معك.").max(80, "رقم الهاتف طويل جدًا.");
+const phoneCountrySchema = z.string({ error: issue => issue.input === undefined ? "اختر دولة رقم الهاتف." : undefined }).length(2, "اختر دولة رقم الهاتف.");
 const emailSchema = z.string().trim().max(254, "البريد الإلكتروني طويل جدًا.").pipe(z.union([z.literal(""), z.string().email("أدخل بريدًا إلكترونيًا صالحًا أو اتركه فارغًا.")]));
 const createSchema = z.object({
   consent: z.literal(true), primaryRegion: regionSchema, alternativeRegions: alternativeSchema.default([]),

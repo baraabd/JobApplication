@@ -70,7 +70,7 @@ Region IDs are `s01`–`s18`. Up to two alternatives must be distinct and differ
 
 The inbox can read submitted applications across applicant identities only after the explicit server permission check. Applicant endpoints remain owner-scoped. Admin responses are private and uncached; filters use parameterized SQL. Application review provides no automatic acceptance/rejection or candidate edits. The protected email-status panel also permits an explicit retry of pending administrator notifications; details are in [submission email](submission-email.md). The displayed score is the persisted score from submission, separate from a human hiring decision.
 
-Manual candidate records remain independently owner-scoped. The admin allowlist does not broaden access to another user's manual workspace, notes or settings.
+All manual recruiter APIs require the same explicit reviewer allowlist before any SQL. Manual candidate records remain independently owner-scoped between authorized reviewers; reviewer authority does not grant access to another reviewer's manual records, notes or settings. Anonymous callers receive 401 and ordinary signed-in applicants receive 403. The `/admin` and `/workspace` pages also check reviewer permission on the server and provide an explicit top-level sign-in link when needed.
 
 ## Preserved manual workspace
 

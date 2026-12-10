@@ -144,6 +144,7 @@ function ApplicationCard({ application, onOpen }: { application: AdminAssessment
 export default function AdminResults() {
   const [access, setAccess] = useState<AdminAssessmentAccess | null>(null);
   const [accessError, setAccessError] = useState("");
+  const [accessNeedsSignIn, setAccessNeedsSignIn] = useState(false);
   const [accessCheck, setAccessCheck] = useState(0);
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
@@ -166,8 +167,14 @@ export default function AdminResults() {
   useEffect(() => {
     const controller = new AbortController();
     setAccessError("");
+    setAccess(null);
+    setAccessNeedsSignIn(false);
     read<AdminAssessmentAccess>("/api/admin/access", controller.signal).then(setAccess).catch(error => {
-      if (!controller.signal.aborted) setAccessError(error instanceof RequestError && error.status === 401 ? "سجّل الدخول بحساب الإدارة لعرض طلبات التقديم." : error.message);
+      if (!controller.signal.aborted) {
+        const needsSignIn = error instanceof RequestError && error.status === 401;
+        setAccessNeedsSignIn(needsSignIn);
+        setAccessError(needsSignIn ? "سجّل الدخول بحساب الإدارة لعرض طلبات التقديم." : error.message);
+      }
     });
     return () => controller.abort();
   }, [accessCheck]);
@@ -236,7 +243,7 @@ export default function AdminResults() {
     <a href="#ar-main" className="skip-link">انتقل إلى المحتوى</a>
     <header className="ar-header"><div className="ar-header-inner"><a href="/" className="ar-brand" aria-label="الفورانس — نموذج التقديم"><img src="/favicon.svg" width={37} height={37} alt="" /><div><strong>الفورانس</strong><small>ELVORANCE</small></div></a><nav aria-label="التنقل">{access?.canReview && <><a href="/workspace"><LayoutDashboard size={17} /><span>مساحة التوظيف</span></a><span className="ar-header-divider" /></>}<a href="/"><ArrowLeft size={17} /><span>نموذج التقديم</span></a></nav></div></header>
     <main id="ar-main" className="ar-main">
-      {!access?.canReview ? <section className="ar-access-state"><div className="ar-state-icon">{!access && !accessError ? <LoaderCircle size={29} className="spin" /> : <LockKeyhole size={29} />}</div><span className="ar-eyebrow">مساحة الإدارة</span><h1>{!access && !accessError ? "نتحقق من صلاحية الدخول" : "طلبات التقديم محمية"}</h1><p>{accessError || (access ? "يمكن لمسؤولي المراجعة المخوّلين فقط الاطلاع على بيانات المتقدمين. استخدم الحساب الذي أُضيف إلى صلاحيات الإدارة." : "سيظهر سجل الطلبات بعد التحقق من حسابك.")}</p>{accessError && <button className="ar-button secondary" onClick={() => setAccessCheck(value => value + 1)}><RefreshCw size={17} />إعادة المحاولة</button>}<a href="/" className="ar-text-button">العودة إلى نموذج التقديم<ArrowLeft size={17} /></a></section> : <>
+      {!access?.canReview ? <section className="ar-access-state"><div className="ar-state-icon">{!access && !accessError ? <LoaderCircle size={29} className="spin" /> : <LockKeyhole size={29} />}</div><span className="ar-eyebrow">مساحة الإدارة</span><h1>{!access && !accessError ? "نتحقق من صلاحية الدخول" : "طلبات التقديم محمية"}</h1><p>{accessError || (access ? "يمكن لمسؤولي المراجعة المخوّلين فقط الاطلاع على بيانات المتقدمين. استخدم الحساب الذي أُضيف إلى صلاحيات الإدارة." : "سيظهر سجل الطلبات بعد التحقق من حسابك.")}</p>{accessNeedsSignIn ? <a className="ar-button primary" href={"/signin-with-chatgpt?return_to=" + encodeURIComponent(selectedId ? "/admin?application=" + encodeURIComponent(selectedId) : "/admin")} target="_top">تسجيل الدخول عبر ChatGPT</a> : accessError && <button className="ar-button secondary" onClick={() => setAccessCheck(value => value + 1)}><RefreshCw size={17} />إعادة المحاولة</button>}<a href="/" className="ar-text-button">العودة إلى نموذج التقديم<ArrowLeft size={17} /></a></section> : <>
         <div className="ar-context-bar"><span><ShieldCheck size={17} />لوحة مراجعة الطلبات</span><span>{access.reviewer?.name}</span></div>
         {!selectedId && <NotificationPanel status={notifications} error={notificationError} busy={notificationBusy} message={notificationMessage} onRetry={retryNotifications} onRefresh={() => setReload(value => value + 1)} />}
         {selectedId ? <>{detailBusy ? <div className="ar-loading" role="status"><LoaderCircle className="spin" size={27} />جارٍ تحميل الطلب والإجابات…</div> : detailError ? <section className="ar-error" role="alert"><FileSearch size={29} /><h2>تعذر فتح الطلب</h2><p>{detailError}</p><div><button className="ar-button secondary" onClick={() => openApplication(null)}>جميع الطلبات</button><button className="ar-button primary" onClick={() => setReload(value => value + 1)}>إعادة المحاولة</button></div></section> : detail ? <ApplicationDetail key={detail.application.id} detail={detail} onBack={() => openApplication(null)} /> : null}</> : <>

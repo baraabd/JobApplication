@@ -1,14 +1,15 @@
+import { requireReviewer } from "@/lib/reviewer-auth";
 import { calculateScore } from "@/lib/domain";
-import { ApiError, actor, body, candidateRow, endpoint, getCandidate, json, settings, storage } from "@/lib/server";
+import { ApiError, body, candidateRow, endpoint, getCandidate, json, settings, storage } from "@/lib/server";
 import { deleteCandidateSchema, patchCandidateSchema } from "@/lib/validation";
 type RouteContext = { params: Promise<{ id: string }> };
 export const dynamic = "force-dynamic";
 export async function GET(_request: Request, context: RouteContext) {
-  return endpoint(async () => { const user = await actor(); return json({ candidate: await getCandidate(user.id, (await context.params).id) }); });
+  return endpoint(async () => { const user = await requireReviewer(); return json({ candidate: await getCandidate(user.id, (await context.params).id) }); });
 }
 export async function PATCH(request: Request, context: RouteContext) {
   return endpoint(async () => {
-    const user = await actor(); const input = await body(request, patchCandidateSchema); const { id } = await context.params;
+    const user = await requireReviewer(); const input = await body(request, patchCandidateSchema); const { id } = await context.params;
     const current = await candidateRow(user.id, id);
     if (current.version !== input.version) throw new ApiError(409, "عُدّل هذا الملف في جلسة أخرى. حدّث البيانات ثم أعد المحاولة.", "VERSION_CONFLICT");
     const status = input.status ?? current.status;
@@ -42,7 +43,7 @@ export async function PATCH(request: Request, context: RouteContext) {
 }
 export async function DELETE(request: Request, context: RouteContext) {
   return endpoint(async () => {
-    const user = await actor(); const input = await body(request, deleteCandidateSchema); const { id } = await context.params;
+    const user = await requireReviewer(); const input = await body(request, deleteCandidateSchema); const { id } = await context.params;
     const current = await candidateRow(user.id, id);
     if (current.version !== input.version) throw new ApiError(409, "عُدّل هذا الملف في جلسة أخرى. حدّث البيانات قبل الحذف.", "VERSION_CONFLICT");
     const db = storage(); const now = new Date().toISOString();

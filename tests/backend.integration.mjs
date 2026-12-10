@@ -1,14 +1,29 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 
+// Optional HTTP integration harness: LOCAL DEVELOPMENT ONLY, using a disposable
+// database and the local server's synthetic identity-header support. Never point
+// it at a hosted Site or use real reviewer IDs. Both dedicated qa- identities
+// must already be in the local server's RECRUITMENT_ADMIN_USER_IDS allowlist and
+// must have fresh, uninitialized workspaces. This script never grants roles or
+// modifies runtime authentication. Set, for example, on the LOCAL server:
+//   RECRUITMENT_ADMIN_USER_IDS=qa-workspace-a,qa-workspace-b
+// Then run this harness with:
+//   ELVORANCE_QA_REVIEWER_ID=qa-workspace-a ELVORANCE_QA_OTHER_REVIEWER_ID=qa-workspace-b node tests/backend.integration.mjs http://127.0.0.1:4173
+// Use a fresh disposable local database for another run: criteria/audit/receipt
+// records intentionally remain after candidate cleanup.
 const base = new URL(process.argv[2] || "http://127.0.0.1:4173");
 if (!["127.0.0.1", "localhost", "[::1]"].includes(base.hostname)) throw new Error("Integration tests are allowed only against a local development preview.");
-const owner = "qa-" + randomUUID();
-const otherOwner = "qa-other-" + randomUUID();
+const setupHelp = "Configure two distinct synthetic qa- reviewer IDs in the LOCAL server's RECRUITMENT_ADMIN_USER_IDS allowlist, then set ELVORANCE_QA_REVIEWER_ID and ELVORANCE_QA_OTHER_REVIEWER_ID to those exact IDs when running this harness. Use a fresh disposable local database; no permissions are granted by the harness.";
+const owner = process.env.ELVORANCE_QA_REVIEWER_ID?.trim();
+const otherOwner = process.env.ELVORANCE_QA_OTHER_REVIEWER_ID?.trim();
+if (!owner || !otherOwner || owner === otherOwner || ![owner, otherOwner].every(value => /^qa-[A-Za-z0-9_-]{1,100}$/.test(value))) {
+  throw new Error(`Missing or invalid local integration reviewer configuration. ${setupHelp}`);
+}
 let passed = 0;
 
 async function request(path, { method = "GET", data, identity = owner, origin = base.origin, key } = {}) {
-  const headers = { "oai-authenticated-user-id": identity, "oai-authenticated-user-email": `${identity}@example.com` };
+  const headers = { "oai-authenticated-user-id": identity, "oai-authenticated-user-email": `${identity}@example.test` };
   if (data !== undefined) { headers["Content-Type"] = "application/json"; headers.Origin = origin; }
   if (key) headers["Idempotency-Key"] = key;
   const response = await fetch(new URL(path, base), { method, headers, body: data === undefined ? undefined : JSON.stringify(data) });
@@ -20,10 +35,24 @@ function check(name, fn) { fn(); passed++; console.log(`PASS ${name}`); }
 const application = { fullName: "مرشح اختبار آلي", city: "مدينة الاختبار", phone: "+966500000000", experience: 2, availability: "متاح فورًا", summary: "اختبار حفظ البيانات", answers: { q04: "أسأل عن المشكلة والمستخدمين والنطاق." }, consent: true };
 const scores = { discovery: 5, communication: 5, negotiation: 5, organization: 5, integrity: 4 };
 let id;
+// Validate both roles and their empty fixtures before entering the cleanup block.
+// A missing role or reused ID must not trigger writes or delete existing data.
+let initialWorkspace;
+for (const identity of [owner, otherOwner]) {
+  const access = await request("/api/admin/access", { identity });
+  if (access.status !== 200 || access.json?.canReview !== true) {
+    throw new Error(`The local server did not authorize synthetic reviewer ${identity}. ${setupHelp}`);
+  }
+  const workspace = await request("/api/workspace", { identity });
+  if (workspace.status !== 200 || workspace.json?.initialized !== false || workspace.json?.candidates?.length !== 0) {
+    throw new Error(`Synthetic reviewer ${identity} requires a fresh, empty local workspace. ${setupHelp}`);
+  }
+  if (identity === owner) initialWorkspace = workspace;
+}
 try {
   const health = await request("/api/health");
   check("D1 health", () => assert.equal(health.json?.database, "connected"));
-  const empty = await request("/api/workspace");
+  const empty = initialWorkspace;
   check("new isolated workspace is read-only and empty", () => { assert.equal(empty.status, 200); assert.equal(empty.json?.initialized, false); assert.equal(empty.json?.candidates.length, 0); });
   const forbidden = await request("/api/candidates", { method: "POST", data: application, origin: "https://untrusted.example" });
   check("cross-origin mutation rejected", () => assert.equal(forbidden.status, 403));

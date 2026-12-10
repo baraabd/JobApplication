@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import type { ZodTypeAny, output } from "zod";
+import type { ZodType, output } from "zod";
 import { getChatGPTUser } from "../app/chatgpt-auth";
 import { calculateScore, DEFAULT_CRITERIA, type Candidate, type CandidateStatus, type Criterion, type Note } from "./domain";
 
@@ -36,7 +36,7 @@ export function requireSameOrigin(request: Request): void {
     if (new URL(origin).origin !== new URL(request.url).origin) throw new Error("Origin mismatch");
   } catch { throw new ApiError(403, "تعذر التحقق من مصدر الطلب. أعد تحميل الصفحة.", "ORIGIN_REJECTED"); }
 }
-export async function body<S extends ZodTypeAny>(request: Request, schema: S): Promise<output<S>> {
+export async function body<S extends ZodType>(request: Request, schema: S): Promise<output<S>> {
   requireSameOrigin(request);
   if (request.headers.get("content-type")?.toLowerCase().split(";")[0].trim() !== "application/json") throw new ApiError(415, "صيغة الطلب غير مدعومة.", "JSON_REQUIRED");
   const limit = 131072;
