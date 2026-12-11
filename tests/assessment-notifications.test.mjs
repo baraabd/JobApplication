@@ -57,6 +57,8 @@ const notificationsUrl = moduleUrl(compile(await source("../lib/assessment-notif
   .replace('from "cloudflare:workers"', `from "${envUrl}"`)
   .replace('from "./server"', `from "${serverUrl}"`));
 const notifications = await import(notificationsUrl);
+const executionContextUrl = moduleUrl(compile(await source("../lib/request-execution-context.ts")));
+const executionContext = await import(executionContextUrl);
 const phoneUrl = moduleUrl(compile(await source("../lib/phone.ts"))
   .replace(/from ['"](libphonenumber-js(?:\/[^'"]+)?)['"]/g, (_, specifier) => `from "${pathToFileURL(require.resolve(specifier)).href}"`));
 const assessmentUrl = moduleUrl(compile(await source("../lib/assessment-server.ts"))
@@ -66,6 +68,7 @@ const assessmentUrl = moduleUrl(compile(await source("../lib/assessment-server.t
   .replace('from "./assessment-domain"', `from "${domainUrl}"`)
   .replace('from "./phone"', `from "${phoneUrl}"`)
   .replace('from "./assessment-notifications"', `from "${notificationsUrl}"`)
+  .replace('from "./request-execution-context"', `from "${executionContextUrl}"`)
   .replace('import answerKey from "./assessment-private/answer-key.json";', `const answerKey = ${JSON.stringify(key)};`));
 const assessment = await import(assessmentUrl);
 const adminNotifications = await import(moduleUrl(compile(await source("../lib/admin-notification-server.ts"))
@@ -211,7 +214,8 @@ test("missing provider configuration preserves a queued event and never pretends
   assert.ok(!JSON.stringify(status.data).includes("test_provider_key_not_a_real_secret"));
 });
 
-test("transport failure does not reject a saved application and retries reuse the frozen payload and key", async () => {
+test("transport failure preserves the receipt and retry cooldown before reusing the frozen payload and key", async t => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   const app = readyApplication();
   context.transport = async () => { throw new Error("simulated connection failure with sensitive diagnostic"); };
   const response = await call("submitAssessment", { version: 1, confirmed: true });
@@ -221,8 +225,19 @@ test("transport failure does not reject a saved application and retries reuse th
   assert.equal(notification(app.id).attempts, 1);
   assert.ok(!notification(app.id).last_error?.includes("sensitive diagnostic"));
   const original = context.deliveries[0];
+  assert.equal((await notifications.notificationStatus()).canRetry, false);
+  assert.equal((await call("retryAdminNotifications", {}, { identity: "reviewer-a" })).data.processed, 0);
+  const replay = await call("submitAssessment", { version: 1, confirmed: true });
+  assert.equal(replay.status, 200);
+  assert.equal(replay.data.application.confirmation, response.data.application.confirmation);
+  assert.equal(notification(app.id).attempts, 1, "candidate replays cannot bypass the retry cooldown");
+  assert.equal(context.deliveries.length, 1);
   Object.assign(context.env, { RECRUITMENT_EMAIL_FROM: "changed@elvorance.test", RECRUITMENT_ADMIN_EMAIL: "changed@example.test", RECRUITMENT_SITE_URL: "https://changed.test" });
   context.transport = async () => Response.json({ id: "retry-message" });
+  t.mock.timers.tick(59_999);
+  assert.equal((await call("retryAdminNotifications", {}, { identity: "reviewer-a" })).data.processed, 0);
+  t.mock.timers.tick(1);
+  assert.equal((await notifications.notificationStatus()).canRetry, true);
   const retry = await call("retryAdminNotifications", {}, { identity: "reviewer-a" });
   assert.equal(retry.status, 200, JSON.stringify(retry.data));
   assert.equal(retry.data.processed, 1);
@@ -284,7 +299,8 @@ test("simultaneous submissions produce one receipt and one delivery; historical 
   assert.equal(context.deliveries.length, 1);
 });
 
-test("notification review and retry enforce admin permission, same origin, strict empty body, and bounded batches", async () => {
+test("notification retry enforces admin permission and bounded batches without letting cooling failures block pending events", async t => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   for (const identity of [null, "applicant-a", "reviewer-a-extra"]) {
     context.queries = [];
     const get = await call("getAdminNotifications", undefined, { identity });
@@ -296,18 +312,109 @@ test("notification review and retry enforce admin permission, same origin, stric
   }
   assert.equal((await call("retryAdminNotifications", {}, { identity: "reviewer-a", origin: "https://foreign.test" })).status, 403);
   assert.equal((await call("retryAdminNotifications", { to: "attacker@example.test" }, { identity: "reviewer-a" })).status, 422);
+  context.transport = async () => { throw new Error("temporary provider outage"); };
+  for (let i = 0; i < 4; i++) {
+    const app = readyApplication({ owner: `cooling-${i}` });
+    assert.equal((await call("submitAssessment", { version: 1, confirmed: true }, { identity: app.owner })).status, 200);
+    t.mock.timers.tick(1);
+  }
   context.env.RESEND_API_KEY = undefined;
-  for (let i = 0; i < 11; i++) {
+  for (let i = 0; i < 5; i++) {
     const app = readyApplication({ owner: `batch-${i}` });
     assert.equal((await call("submitAssessment", { version: 1, confirmed: true }, { identity: app.owner })).status, 200);
+    t.mock.timers.tick(1);
   }
   context.env.RESEND_API_KEY = "test_provider_key_not_a_real_secret";
+  context.transport = async () => Response.json({ id: "provider-test-message" });
   const response = await call("retryAdminNotifications", {}, { identity: "reviewer-a" });
   assert.equal(response.status, 200);
-  assert.equal(response.data.processed, 10);
-  assert.equal(response.data.accepted, 10);
+  assert.equal(response.data.processed, 4);
+  assert.equal(response.data.accepted, 4);
   assert.equal(response.data.counts.pending, 1);
-  assert.equal(response.data.counts.accepted, 10);
-  assert.equal(context.deliveries.length, 10);
+  assert.equal(response.data.counts.accepted, 4);
+  assert.equal(response.data.counts.failed, 4);
+  assert.equal(context.deliveries.length, 8);
   assert.equal(response.headers.get("cache-control"), "private, no-store");
+});
+
+test("Workers registers a bounded notification task and returns the committed receipt before the provider responds", async () => {
+  const app = readyApplication();
+  let enter; let release;
+  const entered = new Promise(resolve => { enter = resolve; });
+  const held = new Promise(resolve => { release = resolve; });
+  context.transport = async () => { enter(); await held; return Response.json({ id: "background-message" }); };
+  const background = [];
+  const workerContext = {
+    waitUntil(task) {
+      assert.equal(this, workerContext, "waitUntil keeps its Workers method receiver");
+      background.push(task);
+    },
+  };
+  const responsePromise = executionContext.runWithRequestExecutionContext(workerContext,
+    () => call("submitAssessment", { version: 1, confirmed: true }));
+  let response;
+  void responsePromise.then(result => { response = result; });
+  await entered;
+  try {
+    await new Promise(resolve => setImmediate(resolve));
+    assert.ok(response, "the receipt must return while the provider promise is still held");
+    assert.equal(response.status, 200);
+    assert.equal(response.data.application.status, "submitted");
+    assert.equal(response.data.application.confirmation, persistedApplication(app.id).confirmation);
+    assert.equal(notification(app.id).status, "sending");
+    assert.equal(background.length, 1);
+  } finally {
+    release();
+    await responsePromise;
+    await Promise.all(background);
+  }
+  assert.equal(notification(app.id).status, "accepted");
+  assert.equal(notification(app.id).provider_message_id, "background-message");
+  assert.equal(context.deliveries.length, 1);
+});
+
+test("a context that cannot register background work safely awaits the attempt instead", async () => {
+  const app = readyApplication();
+  let enter; let release;
+  const entered = new Promise(resolve => { enter = resolve; });
+  const held = new Promise(resolve => { release = resolve; });
+  context.transport = async () => { enter(); await held; return Response.json({ id: "fallback-message" }); };
+  let settled = false;
+  const responsePromise = executionContext.runWithRequestExecutionContext({ waitUntil() { throw new Error("context unavailable"); } },
+    () => call("submitAssessment", { version: 1, confirmed: true }));
+  void responsePromise.then(() => { settled = true; });
+  await entered;
+  try {
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(settled, false, "the fallback never abandons an unregistered send");
+    assert.equal(persistedApplication(app.id).status, "submitted");
+  } finally { release(); }
+  assert.equal((await responsePromise).status, 200);
+  assert.equal(notification(app.id).status, "accepted");
+});
+
+test("the six-second provider timeout aborts transport and preserves the successful application receipt", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
+  const app = readyApplication();
+  let enter;
+  const entered = new Promise(resolve => { enter = resolve; });
+  context.transport = (_url, init) => new Promise((_resolve, reject) => {
+    init.signal.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")), { once: true });
+    enter();
+  });
+  const responsePromise = call("submitAssessment", { version: 1, confirmed: true });
+  await entered;
+  const originalReceipt = persistedApplication(app.id).confirmation;
+  t.mock.timers.tick(5_999);
+  assert.equal(context.deliveries[0].signal.aborted, false);
+  t.mock.timers.tick(1);
+  const response = await responsePromise;
+  assert.equal(context.deliveries[0].signal.aborted, true);
+  assert.equal(response.status, 200);
+  assert.equal(response.data.application.confirmation, originalReceipt);
+  assert.equal(notification(app.id).status, "failed");
+  assert.equal(notification(app.id).last_error, "PROVIDER_TIMEOUT");
+  assert.equal(notification(app.id).lease_token, null);
+  assert.equal(notification(app.id).attempts, 1);
+  assert.equal((await notifications.notificationStatus()).canRetry, false);
 });

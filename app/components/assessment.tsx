@@ -7,6 +7,7 @@ import regionData from '@/lib/assessment-data/regions.json';
 import catalog from '@/lib/assessment-data/catalog.json';
 import type { AssessmentAnswer, AssessmentAnswers, AssessmentApplication, AssessmentResponse, AssessmentStageId, AvailabilityAnswer } from '@/lib/assessment-types';
 import { isPhoneCountry, phoneCountryFlag, phoneInputFromStored } from '@/lib/phone';
+import { ClientRequestError as RequestError, requestJson } from '@/lib/client-request';
 import { ContactFields, contactProblem, normalizedContact, type ContactDraft } from './contact-fields';
 import './assessment.css';
 
@@ -41,12 +42,8 @@ function answerText(q:Question,answers:AssessmentAnswers):string {
   if(q.type==='availability'&&a&&!Array.isArray(a))return qMap.q46.options.filter(o=>a[o.id]?.length).map(day=>day.label+': '+a[day.id].map(id=>q.options.find(o=>o.id===id)?.label).join('، ')).join(' · ')||'لم تحدد فترات';
   return array(a).map(id=>optionsFor(q,answers).find(o=>o.id===id)?.label).filter(Boolean).join('، ')||'دون إجابة';
 }
-class RequestError extends Error {code:string; constructor(message:string,code=''){super(message);this.code=code;}}
 async function api(path='/api/assessment',method='GET',body?:unknown):Promise<AssessmentResponse>{
-  const response=await fetch(path,{method,headers:{'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})});
-  const data=await response.json().catch(()=>({error:'تعذر قراءة استجابة الخادم. أعد المحاولة.'})) as AssessmentResponse & {error?:string;code?:string};
-  if(!response.ok)throw new RequestError(data.error||'تعذر إتمام العملية الآن.',data.code||(response.status===401?'AUTH_REQUIRED':''));
-  return data;
+  return requestJson<AssessmentResponse>(path,{method,credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})});
 }
 function Brand(){return <a href="/" className="af-brand" aria-label="الفورانس، صفحة البداية"><img src="/favicon.svg" width="40" height="40" alt=""/><span><b>الفورانس</b><small lang="en">ELVORANCE</small></span></a>;}
 function Policy({compact=false}:{compact?:boolean}) {
@@ -88,7 +85,7 @@ export default function Assessment(){
    return;
   }
   setError(error instanceof Error?error.message:fallback);
-  if(error instanceof RequestError&&['VERSION_CONFLICT','STAGE_EXPIRED','STAGE_LOCKED','ASSESSMENT_SUBMITTED','ASSESSMENT_VERSION_CONFLICT','ASSESSMENT_CONFLICT'].includes(error.code)){blocked.current=true;setConflict(true);}
+  if(error instanceof RequestError&&['VERSION_CONFLICT','STAGE_EXPIRED','STAGE_LOCKED','ASSESSMENT_SUBMITTED','ASSESSMENT_VERSION_CHANGED','ASSESSMENT_CONFLICT'].includes(error.code)){blocked.current=true;setConflict(true);}
  },[updateAccess]);
  const apply=useCallback((r:AssessmentResponse,replace=false)=>{
   updateAccess('authenticated');
@@ -120,9 +117,7 @@ export default function Assessment(){
  useEffect(()=>{void load(new URLSearchParams(window.location.search).get('resume')==='1');},[load]);
  useEffect(()=>{
   const controller=new AbortController();
-  void fetch('/api/admin/access',{cache:'no-store',signal:controller.signal}).then(async response=>{
-   if(!response.ok)return;
-   const access=await response.json() as {canReview?:boolean};
+  void requestJson<{canReview?:boolean}>('/api/admin/access',{cache:'no-store',signal:controller.signal}).then(access=>{
    if(!controller.signal.aborted)setCanReview(access.canReview===true);
   }).catch(()=>{});
   return()=>controller.abort();

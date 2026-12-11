@@ -6,6 +6,9 @@ import type { NotificationRetryResponse, NotificationStatusResponse } from "./as
 const EMAIL_ENDPOINT = "https://api.resend.com/emails";
 const REQUEST_TIMEOUT_MS = 6_000;
 const LEASE_MS = 60_000;
+const RETRY_COOLDOWN_MS = 60_000;
+const RETRY_BATCH_SIZE = 4;
+const RETRY_CONCURRENCY = 2;
 // Resend retains idempotency keys for 24 hours. Stop sooner rather than risk a
 // duplicate after an uncertain result or a process restart near that boundary.
 const RETRY_WINDOW_MS = 23 * 60 * 60 * 1000;
@@ -98,6 +101,7 @@ export function enqueueAssessmentNotification(db: D1Database, submission: Notifi
 }
 
 function retryCutoff(now: number): string { return new Date(now - RETRY_WINDOW_MS).toISOString(); }
+function retryReadyBefore(now: number): string { return new Date(now - RETRY_COOLDOWN_MS).toISOString(); }
 function retryExpired(row: NotificationRow, now: number): boolean {
   return !!row.first_attempt_at && Date.parse(row.first_attempt_at) <= now - RETRY_WINDOW_MS;
 }
@@ -125,9 +129,10 @@ export async function dispatchAssessmentNotification(assessmentId: string): Prom
     payload_json = COALESCE(payload_json, ?), first_attempt_at = COALESCE(first_attempt_at, ?),
     last_attempt_at = ?, attempts = attempts + 1, lease_token = ?, lease_expires_at = ?, updated_at = ?
     WHERE assessment_id = ? AND (status IN ('pending', 'failed') OR (status = 'sending' AND lease_expires_at <= ?))
-    AND (first_attempt_at IS NULL OR first_attempt_at > ?)`)
+    AND (first_attempt_at IS NULL OR first_attempt_at > ?)
+    AND (last_attempt_at IS NULL OR last_attempt_at <= ?)`)
     .bind(payloadJson, now, now, token, new Date(started + LEASE_MS).toISOString(), now,
-      assessmentId, now, retryCutoff(started)).run();
+      assessmentId, now, retryCutoff(started), retryReadyBefore(started)).run();
   if (claimed.meta.changes !== 1) return skipped();
 
   // Re-read the frozen payload belonging to this lease. Configuration changes
@@ -165,16 +170,18 @@ export async function dispatchAssessmentNotification(assessmentId: string): Prom
 
 export async function notificationStatus(): Promise<NotificationStatusResponse> {
   const config = configuration();
-  const now = new Date().toISOString();
-  const cutoff = retryCutoff(Date.now());
+  const started = Date.now();
+  const now = new Date(started).toISOString();
+  const cutoff = retryCutoff(started);
   const row = await storage().prepare(`SELECT
     COALESCE(SUM(CASE WHEN status = 'accepted' THEN 1 ELSE 0 END), 0) AS accepted,
     COALESCE(SUM(CASE WHEN status = 'needs_review' OR (status <> 'accepted' AND first_attempt_at <= ?) THEN 1 ELSE 0 END), 0) AS needs_review,
     COALESCE(SUM(CASE WHEN status IN ('pending', 'sending') AND (first_attempt_at IS NULL OR first_attempt_at > ?) THEN 1 ELSE 0 END), 0) AS pending,
     COALESCE(SUM(CASE WHEN status = 'failed' AND (first_attempt_at IS NULL OR first_attempt_at > ?) THEN 1 ELSE 0 END), 0) AS failed,
     COALESCE(SUM(CASE WHEN (status IN ('pending', 'failed') OR (status = 'sending' AND lease_expires_at <= ?))
-      AND (first_attempt_at IS NULL OR first_attempt_at > ?) THEN 1 ELSE 0 END), 0) AS retryable
-    FROM assessment_email_notifications`).bind(cutoff, cutoff, cutoff, now, cutoff)
+      AND (first_attempt_at IS NULL OR first_attempt_at > ?)
+      AND (last_attempt_at IS NULL OR last_attempt_at <= ?) THEN 1 ELSE 0 END), 0) AS retryable
+    FROM assessment_email_notifications`).bind(cutoff, cutoff, cutoff, now, cutoff, retryReadyBefore(started))
     .first<{ accepted: number; needs_review: number; pending: number; failed: number; retryable: number }>();
   return {
     configured: config.configured,
@@ -189,15 +196,18 @@ export async function retryAssessmentNotifications(): Promise<NotificationRetryR
   const initial = await notificationStatus();
   if (!initial.configured) return { ...initial, processed: 0, accepted: 0, failed: 0, needsReview: 0 };
   const db = storage();
-  const now = new Date().toISOString();
+  const started = Date.now();
+  const now = new Date(started).toISOString();
   const rows = await db.prepare(`SELECT assessment_id FROM assessment_email_notifications
     WHERE (status IN ('pending', 'failed') OR (status = 'sending' AND lease_expires_at <= ?))
-    ORDER BY created_at, assessment_id LIMIT 10`).bind(now).all<{ assessment_id: string }>();
+    AND (last_attempt_at IS NULL OR last_attempt_at <= ?)
+    ORDER BY created_at, assessment_id LIMIT ?`).bind(now, retryReadyBefore(started), RETRY_BATCH_SIZE).all<{ assessment_id: string }>();
   const totals = { processed: 0, accepted: 0, failed: 0, needsReview: 0 };
-  // Limit concurrency and request duration. Only an explicit authorized POST
+  // Two rounds of at most two six-second provider requests leave time for DB
+  // work within the admin client's request timeout. Only an authorized POST
   // invokes this retry pass; GETs never dispatch mail or create historical jobs.
-  for (let index = 0; index < rows.results.length; index += 2) {
-    const outcomes = await Promise.all(rows.results.slice(index, index + 2).map(async row => {
+  for (let index = 0; index < rows.results.length; index += RETRY_CONCURRENCY) {
+    const outcomes = await Promise.all(rows.results.slice(index, index + RETRY_CONCURRENCY).map(async row => {
       try { return await dispatchAssessmentNotification(row.assessment_id); }
       catch { return { processed: false, outcome: "skipped" } as NotificationDispatchResult; }
     }));

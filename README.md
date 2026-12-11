@@ -2,13 +2,13 @@
 
 An Arabic, RTL recruitment application for **الفورانس** in Aleppo, Syria. The main page provides the five-stage, 60-question application form. Submitted applications are available to explicitly authorized reviewers at `/admin`. The existing manual recruiter workspace remains available at `/workspace`.
 
-**نطاق النسخة الإنتاجية:** تتيح الصفحة العامة للمرشحين الاطلاع على الوظيفة والدليل، ثم تسجيل الدخول عبر ChatGPT لحفظ الطلب واستكماله وإرساله. رقم الهاتف مطلوب والبريد للتواصل اختياري. صفحة «طلبات التقديم» ومساحة التوظيف اليدوية متاحتان فقط للمراجعين المصرّح لهم على الخادم. إتاحة الموقع للجميع لا تمنح صلاحيات الإدارة. إشعارات البريد محفوظة في قائمة انتظار إلى حين إكمال إعداد خدمة الإرسال. راجع [تقرير جاهزية الإنتاج](docs/production-readiness.md).
+**نطاق النسخة الإنتاجية:** تتيح الصفحة العامة للمرشحين الاطلاع على الوظيفة والدليل، ثم تسجيل الدخول عبر ChatGPT لحفظ الطلب واستكماله وإرساله. رقم الهاتف مطلوب والبريد للتواصل اختياري. صفحة «طلبات التقديم» ومساحة التوظيف اليدوية متاحتان فقط للمراجعين المصرّح لهم على الخادم. إتاحة الموقع للجميع لا تمنح صلاحيات الإدارة. إشعارات البريد محفوظة في قائمة انتظار إلى حين إكمال إعداد خدمة الإرسال. راجع [تقرير جاهزية الإنتاج](docs/production-readiness.md) و[دليل التشغيل والاستعادة](docs/operations.md).
 
 ## GitHub source repository
 
 This repository contains the complete source snapshot of the Elvorance recruitment Site, including the phone-first application form, protected admin inbox, database migrations, automated tests, bundled fonts and the introductory film.
 
-- Source Site commit: `48467d9fa9a4fe7154adddd922694a5bc816b928`.
+- Source Site commit: `3e4f29701cea20a64c18267744e2d980ff62c7e0`.
 - Existing production Site: https://elvorance-field-team.bara-abdullatif.chatgpt.site
 - GitHub repository: https://github.com/baraabd/JobApplication
 - Setup and deployment boundaries: [GitHub setup notes](docs/github-setup.md).
@@ -52,7 +52,7 @@ The contact panel appears before the questionnaire and can be edited again durin
 
 ### Administrator submission email
 
-A newly submitted application creates one durable notification event in the same D1 transaction as its receipt. The server attempts delivery after saving the application. Provider failure does not undo a saved submission. Repeated submissions reuse the existing event. Older submitted applications are not backfilled.
+A newly submitted application creates one durable notification event in the same D1 transaction as its receipt. The Worker registers one bounded delivery attempt after saving, so the receipt does not wait for the email provider. Provider failure does not undo a saved submission. Repeated submissions reuse the existing event and enforce a one-minute retry cooldown. Explicit admin retries process at most four eligible events, two at a time; no periodic retry scheduler is installed. Older submitted applications are not backfilled.
 
 Delivery uses the Resend HTTP API and requires runtime configuration. The admin panel shows when setup is incomplete; missing configuration never means an email was sent. See [email setup and operational behavior](docs/submission-email.md).
 
@@ -87,13 +87,20 @@ npm run db:generate
 Verification commands:
 
 ```sh
-node --test tests/*.test.mjs
-node node_modules/typescript/bin/tsc --noEmit
+npm test
+npm run typecheck
+npm run audit:production
 ```
+
+The [Release checks workflow](.github/workflows/release-checks.yml) installs locked dependencies, runs these checks and builds the application on pull requests and pushes to `main`. It uses Node.js 24 and read-only repository permissions. It does not publish the Site; publication remains the supported Sites workflow. See [operations](docs/operations.md) for verification and rollback boundaries.
 
 Assessment tests exercise actual API handlers against SQLite through a small D1 adapter without contacting production. The optional HTTP harness, `tests/backend.integration.mjs`, accepts only loopback targets and requires two explicitly configured synthetic reviewer IDs in the local preview. See its header for the task-specific environment variables. Its prior inability to reach the managed preview from the executor is not a passing HTTP integration result.
 
-## Verification record — 25 November 2026
+## Current release verification
+
+See the [11 December 2026 readiness report](docs/production-readiness.md) for the current 44-test result, client timeout/session recovery, notification reliability and the remaining real-provider activation check. All automated notification tests use a mocked provider and do not establish live inbox delivery.
+
+## Historical verification record — 25 November 2026
 
 | Check | Result |
 | --- | --- |

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { getChatGPTUser } from "@/app/chatgpt-auth";
 import { ApiError, actor, body, endpoint, json, storage } from "./server";
 import { dispatchAssessmentNotification, enqueueAssessmentNotification } from "./assessment-notifications";
+import { runRequestBackgroundTask } from "./request-execution-context";
 import { normalizePhone, phoneCountryHint } from "./phone";
 import {
   AssessmentInputError, assessmentContentVersion, assessmentQuestions, assessmentStageIds,
@@ -116,9 +117,13 @@ async function commit(row: AssessmentRow, patch: Partial<AssessmentRow>, enqueue
 
 async function attemptSubmissionNotification(assessmentId: string): Promise<void> {
   // Once the application is committed, a mail outage must never change its
-  // saved receipt or report submission failure. The durable event remains.
-  try { await dispatchAssessmentNotification(assessmentId); }
-  catch { console.error("Assessment notification attempt failed; durable state retained for admin review."); }
+  // saved receipt or delay that receipt while the provider responds. Workers
+  // keeps this one bounded attempt alive after the response; the event remains
+  // durable if execution is interrupted. Other runtimes use an awaited fallback.
+  await runRequestBackgroundTask(async () => {
+    try { await dispatchAssessmentNotification(assessmentId); }
+    catch { console.error("Assessment notification attempt failed; durable state retained for admin review."); }
+  });
 }
 
 async function expireTimedStages(ownerId: string): Promise<AssessmentRow | null> {

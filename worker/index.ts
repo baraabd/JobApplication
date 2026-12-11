@@ -1,5 +1,6 @@
 import handler from "vinext/server/fetch-handler";
 import { runWithConnectorBinding } from "../lib/connector-context";
+import { runWithRequestExecutionContext } from "../lib/request-execution-context";
 import type { ConnectorBinding } from "../lib/connector-contract.mjs";
 
 const worker = {
@@ -23,7 +24,8 @@ const worker = {
         },
       };
     }
-    return runWithConnectorBinding(binding, () => handler.fetch(request, env, ctx));
+    return runWithRequestExecutionContext(ctx, () =>
+      runWithConnectorBinding(binding, () => handler.fetch(request, env, ctx)));
   },
 };
 

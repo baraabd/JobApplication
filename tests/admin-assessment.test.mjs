@@ -54,12 +54,14 @@ const notificationsUrl = moduleUrl(compile(await source("../lib/assessment-notif
   .replace('from "./server"', `from "${serverUrl}"`));
 const phoneUrl = moduleUrl(compile(await source("../lib/phone.ts"))
   .replace(/from "(libphonenumber-js(?:\/[^\"]+)?)"/g, (_, name) => `from "${pathToFileURL(require.resolve(name)).href}"`));
+const executionContextUrl = moduleUrl(compile(await source("../lib/request-execution-context.ts")));
 const assessmentUrl = moduleUrl(compile(await source("../lib/assessment-server.ts"))
   .replace('from "zod"', `from "${pathToFileURL(require.resolve("zod")).href}"`)
   .replace('from "@/app/chatgpt-auth"', `from "${authUrl}"`)
   .replace('from "./server"', `from "${serverUrl}"`)
   .replace('from "./assessment-domain"', `from "${domainUrl}"`)
   .replace('from "./assessment-notifications"', `from "${notificationsUrl}"`)
+  .replace('from "./request-execution-context"', `from "${executionContextUrl}"`)
   .replace('from "./phone"', `from "${phoneUrl}"`)
   .replace('import answerKey from "./assessment-private/answer-key.json";', `const answerKey = ${JSON.stringify(key)};`));
 const applicantHandlers = await import(assessmentUrl);

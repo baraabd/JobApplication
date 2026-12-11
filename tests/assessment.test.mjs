@@ -50,6 +50,7 @@ const notificationsUrl = moduleUrl(compile(await source("../lib/assessment-notif
   .replace('from "./server"', `from "${serverUrl}"`));
 const phoneUrl = moduleUrl(compile(await source("../lib/phone.ts"))
   .replace(/from ['"](libphonenumber-js(?:\/[^'"]+)?)['"]/g, (_, specifier) => `from "${pathToFileURL(require.resolve(specifier)).href}"`));
+const executionContextUrl = moduleUrl(compile(await source("../lib/request-execution-context.ts")));
 const handlers = await import(moduleUrl(compile(await source("../lib/assessment-server.ts"))
   .replace('from "zod"', `from "${pathToFileURL(require.resolve("zod")).href}"`)
   .replace('from "@/app/chatgpt-auth"', `from "${authUrl}"`)
@@ -57,6 +58,7 @@ const handlers = await import(moduleUrl(compile(await source("../lib/assessment-
   .replace('from "./assessment-domain"', `from "${domainUrl}"`)
   .replace('from "./phone"', `from "${phoneUrl}"`)
   .replace('from "./assessment-notifications"', `from "${notificationsUrl}"`)
+  .replace('from "./request-execution-context"', `from "${executionContextUrl}"`)
   .replace('import answerKey from "./assessment-private/answer-key.json";', `const answerKey = ${JSON.stringify(key)};`)));
 
 async function call(handler, input, { identity = "applicant-a", origin = "https://assessment.test", cfCountry, countryHeader } = {}) {

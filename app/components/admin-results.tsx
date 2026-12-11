@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowLeft, ArrowRight, CalendarDays, Check, CheckCheck, ChevronLeft, ChevronRight, ClipboardList, Clock3, FileSearch, GraduationCap, Inbox, LayoutDashboard, LoaderCircle, LockKeyhole, Mail, MapPin, Phone, RefreshCw, Search, ShieldCheck, Sparkles, UserRound, Wallet, X } from "lucide-react";
 import type { AdminAssessmentAccess, AdminAssessmentDetailResponse, AdminAssessmentListResponse, AdminAssessmentQuestion, AdminAssessmentSummary } from "../../lib/admin-assessment-types";
 import type { AssessmentScore, AssessmentStageId } from "../../lib/assessment-types";
 import type { NotificationStatusResponse } from "../../lib/assessment-notification-types";
 import regions from "../../lib/assessment-data/regions.json";
 import { phoneCountryFlag, phoneCountryLabel } from "../../lib/phone";
+import { ClientRequestError as RequestError, requestJson } from "../../lib/client-request";
 import "./admin-results.css";
 
 const stages: { id: AssessmentStageId; title: string; icon: typeof Inbox }[] = [
@@ -20,20 +21,8 @@ const number = (value: number) => new Intl.NumberFormat("ar-u-nu-arab", { maximu
 const regionName = (id: string) => regions.sectors.find(region => region.id === id)?.name || "غير محدد";
 const dateLabel = (value: string | null) => value ? new Intl.DateTimeFormat("ar-u-nu-arab", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value)) : "—";
 
-class RequestError extends Error {
-  constructor(message: string, public status: number) { super(message); }
-}
-
-async function read<T>(path: string, signal?: AbortSignal, init: RequestInit = {}): Promise<T> {
-  const response = await fetch(path, { ...init, credentials: "same-origin", cache: "no-store", signal });
-  const payload: unknown = await response.json().catch(() => null);
-  if (!response.ok) {
-    const error = payload && typeof payload === "object" && "error" in payload ? payload.error : null;
-    const message = typeof error === "string" ? error : error && typeof error === "object" && "message" in error && typeof error.message === "string" ? error.message : "تعذر تحميل البيانات. حاول مجددًا.";
-    throw new RequestError(message, response.status);
-  }
-  if (!payload) throw new RequestError("تعذر قراءة البيانات. أعد تحميل الصفحة.", response.status);
-  return payload as T;
+async function read<T>(path: string, signal?: AbortSignal, init: RequestInit = {}, timeoutMs?: number): Promise<T> {
+  return requestJson<T>(path, { ...init, credentials: "same-origin", cache: "no-store", signal }, timeoutMs);
 }
 
 function Score({ score, compact = false }: { score: AssessmentScore | null; compact?: boolean }) {
@@ -163,21 +152,34 @@ export default function AdminResults() {
   const [notificationError, setNotificationError] = useState("");
   const [notificationBusy, setNotificationBusy] = useState(false);
   const [notificationMessage, setNotificationMessage] = useState("");
+  const accessDenied = useRef(false);
+
+  const handleAccessFailure = useCallback((error: unknown) => {
+    if (!(error instanceof RequestError) || ![401, 403].includes(error.status)) return false;
+    accessDenied.current = true;
+    const needsSignIn = error.status === 401;
+    setAccess(null);
+    setAccessNeedsSignIn(needsSignIn);
+    setAccessError(needsSignIn ? "انتهت جلسة الدخول. سجّل الدخول بحساب الإدارة للمتابعة." : "حسابك لا يملك صلاحية الاطلاع على بيانات المرشحين.");
+    setList(null); setDetail(null); setNotifications(null);
+    setError(""); setDetailError(""); setNotificationError(""); setNotificationMessage("");
+    setBusy(false); setDetailBusy(false); setNotificationBusy(false);
+    return true;
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
+    accessDenied.current = false;
     setAccessError("");
     setAccess(null);
     setAccessNeedsSignIn(false);
     read<AdminAssessmentAccess>("/api/admin/access", controller.signal).then(setAccess).catch(error => {
       if (!controller.signal.aborted) {
-        const needsSignIn = error instanceof RequestError && error.status === 401;
-        setAccessNeedsSignIn(needsSignIn);
-        setAccessError(needsSignIn ? "سجّل الدخول بحساب الإدارة لعرض طلبات التقديم." : error.message);
+        if (!handleAccessFailure(error)) setAccessError(error.message);
       }
     });
     return () => controller.abort();
-  }, [accessCheck]);
+  }, [accessCheck, handleAccessFailure]);
 
   useEffect(() => {
     const sync = () => setSelectedId(new URLSearchParams(window.location.search).get("application"));
@@ -193,31 +195,37 @@ export default function AdminResults() {
     if (region) parameters.set("region", region);
     if (minScore) parameters.set("minScore", minScore);
     setBusy(true); setError("");
-    read<AdminAssessmentListResponse>(`/api/admin/assessments?${parameters}`, controller.signal).then(setList).catch(error => {
-      if (!controller.signal.aborted) { setList(null); setError(error.message); }
+    read<AdminAssessmentListResponse>(`/api/admin/assessments?${parameters}`, controller.signal).then(result => {
+      if (!accessDenied.current && !controller.signal.aborted) setList(result);
+    }).catch(error => {
+      if (!controller.signal.aborted && !handleAccessFailure(error)) { setList(null); setError(error.message); }
     }).finally(() => { if (!controller.signal.aborted) setBusy(false); });
     return () => controller.abort();
-  }, [access?.canReview, page, query, region, minScore, reload]);
+  }, [access?.canReview, page, query, region, minScore, reload, handleAccessFailure]);
 
   useEffect(() => {
     if (!access?.canReview) return;
     const controller = new AbortController();
     setNotificationError("");
-    read<NotificationStatusResponse>("/api/admin/notifications", controller.signal).then(setNotifications).catch(error => {
-      if (!controller.signal.aborted) { setNotifications(null); setNotificationError(error.message); }
+    read<NotificationStatusResponse>("/api/admin/notifications", controller.signal).then(result => {
+      if (!accessDenied.current && !controller.signal.aborted) setNotifications(result);
+    }).catch(error => {
+      if (!controller.signal.aborted && !handleAccessFailure(error)) { setNotifications(null); setNotificationError(error.message); }
     });
     return () => controller.abort();
-  }, [access?.canReview, reload]);
+  }, [access?.canReview, reload, handleAccessFailure]);
 
   useEffect(() => {
     if (!access?.canReview || !selectedId) { setDetail(null); return; }
     const controller = new AbortController();
     setDetail(null); setDetailBusy(true); setDetailError("");
-    read<AdminAssessmentDetailResponse>(`/api/admin/assessments/${encodeURIComponent(selectedId)}`, controller.signal).then(setDetail).catch(error => {
-      if (!controller.signal.aborted) setDetailError(error.message);
+    read<AdminAssessmentDetailResponse>(`/api/admin/assessments/${encodeURIComponent(selectedId)}`, controller.signal).then(result => {
+      if (!accessDenied.current && !controller.signal.aborted) setDetail(result);
+    }).catch(error => {
+      if (!controller.signal.aborted && !handleAccessFailure(error)) setDetailError(error.message);
     }).finally(() => { if (!controller.signal.aborted) setDetailBusy(false); });
     return () => controller.abort();
-  }, [access?.canReview, selectedId, reload]);
+  }, [access?.canReview, selectedId, reload, handleAccessFailure]);
 
   function openApplication(id: string | null) {
     const url = new URL(window.location.href);
@@ -228,13 +236,15 @@ export default function AdminResults() {
   function submitSearch(event: FormEvent) { event.preventDefault(); setPage(1); setQuery(search.trim()); }
   function clearFilters() { setSearch(""); setQuery(""); setRegion(""); setMinScore(""); setPage(1); }
   async function retryNotifications() {
-    if (notificationBusy || !notifications?.canRetry) return;
+    if (notificationBusy || !notifications?.canRetry || !access?.canReview || accessDenied.current) return;
     setNotificationBusy(true); setNotificationMessage("");
     try {
-      const result = await read<NotificationStatusResponse & { processed: number; accepted: number; failed: number; needsReview: number }>("/api/admin/notifications", undefined, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+      // Allow the explicit batch of four notifications time to finish.
+      const result = await read<NotificationStatusResponse & { processed: number; accepted: number; failed: number; needsReview: number }>("/api/admin/notifications", undefined, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }, 30_000);
+      if (accessDenied.current) return;
       setNotifications(result);
       setNotificationMessage(result.processed ? `تمت معالجة ${number(result.processed)} إشعارات. قبلت خدمة البريد ${number(result.accepted)} منها للإرسال.` : "لا توجد إشعارات جاهزة لإعادة المحاولة الآن.");
-    } catch (error) { setNotificationMessage(error instanceof Error ? error.message : "تعذرت المحاولة. حدّث الحالة قبل المحاولة مجددًا."); }
+    } catch (error) { if (!handleAccessFailure(error)) setNotificationMessage(error instanceof Error ? error.message : "تعذرت المحاولة. حدّث الحالة قبل المحاولة مجددًا."); }
     finally { setNotificationBusy(false); }
   }
   const filtered = Boolean(query || region || minScore);
