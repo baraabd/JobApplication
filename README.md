@@ -2,7 +2,13 @@
 
 An Arabic, RTL recruitment application for **الفورانس** in Aleppo, Syria. The main page provides the five-stage, 60-question application form. Submitted applications are available to explicitly authorized reviewers at `/admin`. The existing manual recruiter workspace remains available at `/workspace`.
 
-**نطاق النسخة الإنتاجية:** تتيح الصفحة العامة للمرشحين الاطلاع على الوظيفة والدليل، ثم تسجيل الدخول عبر ChatGPT لحفظ الطلب واستكماله وإرساله. رقم الهاتف مطلوب والبريد للتواصل اختياري. صفحة «طلبات التقديم» ومساحة التوظيف اليدوية متاحتان فقط للمراجعين المصرّح لهم على الخادم. إتاحة الموقع للجميع لا تمنح صلاحيات الإدارة. إشعارات البريد محفوظة في قائمة انتظار إلى حين إكمال إعداد خدمة الإرسال. راجع [تقرير جاهزية الإنتاج](docs/production-readiness.md) و[دليل التشغيل والاستعادة](docs/operations.md).
+## Current development policy — 12 December 2026
+
+التطوير والتجارب الحالية محلية. يُستخدم GitHub لحفظ المصدر وتشغيل الاختبارات وفحص الأنواع والبناء وفحص المكتبات فقط. النشر إلى Vercel وRailway مؤجل إلى مرحلة الاختبار المستضاف بطلب صريح؛ لا تؤدي تغييرات المصدر أو نجاح الفحوص إلى نشر إصدار. يعطّل [vercel.json](vercel.json) النشر التلقائي من Git لجميع الفروع. راجع [إعدادات العمل المحلي وحدود النشر](docs/github-setup.md#سياسة-العمل-الحالية--12-ديسمبر-2026).
+
+الرابط ومعلومات الإنتاج أدناه تخص آخر نسخة Sites منشورة، رقم 7. يستمر التطوير المحلي بصورة مستقلة عنها.
+
+**نطاق آخر نسخة منشورة:** تتيح الصفحة العامة للمرشحين الاطلاع على الوظيفة والدليل، ثم تسجيل الدخول عبر ChatGPT لحفظ الطلب واستكماله وإرساله. رقم الهاتف مطلوب والبريد للتواصل اختياري. صفحة «طلبات التقديم» ومساحة التوظيف اليدوية متاحتان فقط للمراجعين المصرّح لهم على الخادم. إتاحة الموقع للجميع لا تمنح صلاحيات الإدارة. إشعارات البريد محفوظة في قائمة انتظار إلى حين إكمال إعداد خدمة الإرسال. راجع [تقرير جاهزية الإنتاج](docs/production-readiness.md) و[دليل التشغيل والاستعادة](docs/operations.md).
 
 ## GitHub source repository
 
@@ -72,7 +78,7 @@ The public release allows anyone with the URL to view the introduction and guide
 
 ## Development
 
-Prerequisite: Node.js `>=22.13.0`. Follow the Sites installation, managed preview, build and publication workflow. Project scripts include:
+Prerequisite: Node.js `>=22.13.0`; Node.js 24 is recommended and used by CI. Run development locally. See the [GitHub setup notes](docs/github-setup.md) for local database requirements. Project scripts include:
 
 ```sh
 npm run install:ci
@@ -82,7 +88,7 @@ npm run start
 npm run db:generate
 ```
 
-`start` previews a built Worker; it does not publish. `db:generate` generates migrations; it does not apply them. Inspect the local database before applying pending migrations. Keep credentials and local database state out of source control.
+`dev` serves the local application on port 5173. `start` previews a built Worker using Wrangler's explicit `--local` mode; it does not publish. `db:generate` generates migrations; it does not apply them. Inspect the local database before applying pending migrations. Keep credentials and local database state out of source control.
 
 Verification commands:
 
@@ -92,7 +98,7 @@ npm run typecheck
 npm run audit:production
 ```
 
-The [Release checks workflow](.github/workflows/release-checks.yml) installs locked dependencies, runs these checks and builds the application on pull requests and pushes to `main`. It uses Node.js 24 and read-only repository permissions. It does not publish the Site; publication remains the supported Sites workflow. See [operations](docs/operations.md) for verification and rollback boundaries.
+The [Development checks (no deployment) workflow](.github/workflows/release-checks.yml) installs locked dependencies, runs these checks and compiles the application on pull requests, pushes to `main` and manual runs. It uses Node.js 24 and read-only repository permissions, with deployment and OIDC permissions explicitly disabled. No hosting credentials or deployment steps are used. Building the production bundle verifies compilation and does not publish it. See [operations](docs/operations.md) for verification and the existing hosted version's operating procedures.
 
 Assessment tests exercise actual API handlers against SQLite through a small D1 adapter without contacting production. The optional HTTP harness, `tests/backend.integration.mjs`, accepts only loopback targets and requires two explicitly configured synthetic reviewer IDs in the local preview. See its header for the task-specific environment variables. Its prior inability to reach the managed preview from the executor is not a passing HTTP integration result.
 

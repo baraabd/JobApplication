@@ -1,4 +1,6 @@
-name: Release checks
+# Local development policy (2026-12-12): verification only, with no hosted release.
+# Provider Git integrations are separate controls; see docs/github-setup.md.
+name: Development checks (no deployment)
 
 on:
   pull_request:
@@ -8,6 +10,8 @@ on:
 
 permissions:
   contents: read
+  deployments: none
+  id-token: none
 
 concurrency:
   group: release-checks-${{ github.ref }}
@@ -43,7 +47,7 @@ jobs:
       - name: Check TypeScript
         run: npm run typecheck
 
-      - name: Build production bundle
+      - name: Compile production bundle (no deployment)
         run: npm run build
 
       - name: Audit production dependencies
